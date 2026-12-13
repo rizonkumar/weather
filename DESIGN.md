@@ -55,9 +55,10 @@ Primary buttons and the active segment of segmented controls are **ink** (fg on 
 
 ## 6. Craft decisions
 
-- **Layout:** hero sits on the page (no box): place + local time left, huge numeral, condition line, then a ruled facts row (Feels like · High/Low · Humidity · Wind). Below: panels with a header row (title left, meta right) — Next 24 hours (chart + columns), 5‑day (ruled rows) next to Conditions (2‑col definition list with rules) and Air quality, then the map. Desktop uses a 12‑col grid (7/5 split), mobile stacks.
+- **Layout:** hero sits on the page (no box): place + local time left, huge numeral, condition line with the ribbon range, a plain-language Outlook column (rules off on the left at `lg`, wraps below on smaller screens), then a ruled facts row (High/Low · Chance of rain · Humidity · Wind). Below: a Heads-up strip (only when the forecast warrants it), then panels with a header row (title left, meta right): Next 24 hours (chart + hourly columns), 7‑day (ruled rows that stretch to match) next to Conditions (2‑col definition list with rules), This time of year (10-year range bars on the ribbon, usual high/low ruled dashed) next to Air quality (per-pollutant level rows), then the map full width. Desktop uses a 12‑col grid (7/5 split), mobile stacks.
 - **Components:** every control has hover (surface‑2), active, focus (2px ember ring with offset), disabled. Search is a field‑styled button with a ⌘K hint. Favourites are compact ruled chips in a horizontal scroller. Empty, loading (skeleton matching layout) and error states are designed.
 - **Iconography:** Lucide at stroke 1.5, one set. Weather glyphs are static, coloured by meaning (sun = ember, rain/snow = cold, night/cloud = muted). No animated icons.
+- **Data honesty:** the hero, the daily list and the outlook read from one forecast model, so their numbers always agree; today's rain covers only the hours ahead. Forecast heads-ups say they are not official warnings.
 - **Imagery:** none; the map is the only image and it is real product content.
 - **Dark mode:** designed, not inverted. Near‑black ink background, elevation by lighter surfaces, lighter/desaturated ember, rules lighter than surface. Follows the OS by default; header toggle overrides (system ↔ opposite), stored in localStorage, applied before first paint.
 - **Accessibility:** WCAG 2.2 AA contrast in both themes; visible focus rings; all controls keyboard reachable (search ⌘K or “/”); 36px+ targets; temperature never conveyed by colour alone (always a figure); reduced motion respected.
@@ -71,3 +72,4 @@ Known trade-off: the 3D map (Cesium) is heavy; it is lazy-loaded only when scrol
 ## Changelog
 
 - **2026‑12‑13** — v1. Artifact: consumer weather utility. Positioning: calm consumer tool. Adjectives: calm, precise, trustworthy, quietly warm. Aesthetic: Almanac. Type: Bricolage Grotesque + Hanken Grotesk, 1.25 scale. Palette: paper/ink + ember accent + temperature ribbon. Signature: temperature ribbon.
+- **2026‑12‑13** — v1.1. Outlook column in the hero, Heads-up strip, 7‑day and hourly data from Open-Meteo, This time of year panel (ribbon range bars), per-pollutant air quality rows, map on its own row, footer credits. Re-audited on live data at 1440/820/390 px in both themes: 0 tells, no overflow.
