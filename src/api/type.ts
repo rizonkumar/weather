@@ -149,6 +149,10 @@ export interface CurrentWeatherProps {
   isCurrentLocation?: boolean;
   /** Temperature range (°C) across the forecast, for the ribbon. */
   range?: { min: number; max: number };
+  /** Today's high and low (°C), shared with the 5-day list. */
+  today?: { min: number; max: number };
+  /** Plain-language look ahead, built from the forecast. */
+  outlook?: import("@/lib/outlook").Outlook;
   /** Chance of precipitation in the next 3 hours, 0–100. */
   nextPop?: number;
   /** Buttons shown next to the place name (save, refresh). */

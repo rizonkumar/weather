@@ -20,6 +20,8 @@ import HourlyTemperature from "@/pages/hourly-temperature";
 import WeatherDetails from "@/pages/weather-details";
 import WeatherForecast from "@/pages/weather-forecast";
 import { groupByDay } from "@/lib/forecast";
+import { buildOutlook } from "@/lib/outlook";
+import { localDayKey } from "@/lib/weather";
 
 interface WeatherViewProps {
   coordinates: Coordinates;
@@ -86,7 +88,9 @@ export function WeatherView({
     state: location?.state,
   };
 
-  const days = groupByDay(forecast);
+  const current = { dt: weather.dt, temp: weather.main.temp };
+  const days = groupByDay(forecast, current);
+  const today = days.find((d) => d.key === localDayKey(weather.dt, forecast.city.timezone));
   const range = {
     min: Math.min(...days.map((d) => d.min)),
     max: Math.max(...days.map((d) => d.max)),
@@ -146,6 +150,8 @@ export function WeatherView({
         locationName={place}
         isCurrentLocation={isCurrentLocation}
         range={range}
+        today={today && { min: today.min, max: today.max }}
+        outlook={buildOutlook(forecast, days, weather.dt)}
         nextPop={nextPop}
         actions={actions}
       />
@@ -154,7 +160,7 @@ export function WeatherView({
         <HourlyTemperature data={forecast} />
 
         <div className="grid gap-4 sm:gap-5 lg:grid-cols-12">
-          <WeatherForecast data={forecast} className="lg:col-span-7" />
+          <WeatherForecast data={forecast} current={current} className="lg:col-span-7" />
           <WeatherDetails data={weather} className="lg:col-span-5" />
         </div>
 

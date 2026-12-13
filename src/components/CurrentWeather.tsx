@@ -15,11 +15,15 @@ const CurrentWeather = ({
   locationName,
   isCurrentLocation,
   range,
+  today,
+  outlook,
   nextPop,
   actions,
 }: CurrentWeatherProps) => {
   const now = useNow();
   const { temp, tempValue, tempUnit, speed } = useUnits();
+  // Rounded in the display unit, so "2° warmer" matches the numbers shown.
+  const delta = (a: number, b: number) => Math.round(tempValue(a)) - Math.round(tempValue(b));
   const {
     weather: [condition],
     main: { temp: t, feels_like, temp_min, temp_max, humidity },
@@ -33,6 +37,8 @@ const CurrentWeather = ({
   const localTime = formatLocal(now / 1000, data.timezone, "EEEE h:mm a");
 
   // Position of "now" on the 5-day range, for the ribbon marker.
+  const high = today?.max ?? temp_max;
+  const low = today?.min ?? temp_min;
   const lo = Math.min(range?.min ?? temp_min, t);
   const hi = Math.max(range?.max ?? temp_max, t);
   const pos = ((t - lo) / Math.max(hi - lo, 1)) * 100;
@@ -53,7 +59,7 @@ const CurrentWeather = ({
         {actions && <div className="flex shrink-0 items-center gap-2 pt-1">{actions}</div>}
       </div>
 
-      <div className="grid grid-cols-1 items-end gap-x-12 gap-y-6 sm:grid-cols-[max-content_minmax(16rem,22rem)] sm:justify-start">
+      <div className="grid grid-cols-1 items-end gap-x-12 gap-y-6 sm:grid-cols-[max-content_minmax(16rem,22rem)] sm:justify-start lg:grid-cols-[max-content_minmax(16rem,22rem)_minmax(0,1fr)]">
         <p className="numeral flex items-start text-[7rem] sm:text-[9.5rem]" aria-label={`${Math.round(tempValue(t))} ${tempUnit}`}>
           {Math.round(tempValue(t))}
           <span className="mt-[0.12em] ml-1 text-[0.32em] font-light tracking-normal text-muted-foreground">
@@ -95,11 +101,27 @@ const CurrentWeather = ({
             </div>
           </div>
         </div>
+
+        {outlook && (
+          <div className="pb-2 sm:col-span-full lg:col-span-1 lg:max-w-xs lg:justify-self-end lg:border-l lg:pl-8">
+            <p className="label">Outlook</p>
+            <p className="mt-1.5 leading-relaxed text-pretty">
+              {outlook.precip}
+              {outlook.tomorrow && (
+                <>
+                  {" "}
+                  Tomorrow reaches {temp(outlook.tomorrow.max)},{" "}
+                  {comparison(delta(outlook.tomorrow.max, outlook.tomorrow.todayMax))}.
+                </>
+              )}
+            </p>
+          </div>
+        )}
       </div>
 
       <dl className="tabular grid grid-cols-2 border-t sm:grid-cols-4">
         <Fact label="High / Low">
-          {temp(temp_max)} <span className="text-muted-foreground">/ {temp(temp_min)}</span>
+          {temp(high)} <span className="text-muted-foreground">/ {temp(low)}</span>
         </Fact>
         <Fact label="Chance of rain">{nextPop !== undefined ? `${nextPop}%` : "—"}</Fact>
         <Fact label="Humidity">{humidity}%</Fact>
@@ -118,6 +140,12 @@ const CurrentWeather = ({
     </section>
   );
 };
+
+function comparison(diff: number) {
+  if (diff === 0) return "about the same as today";
+  const n = Math.abs(diff);
+  return `${n}° ${diff > 0 ? "warmer" : "cooler"} than today`;
+}
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (

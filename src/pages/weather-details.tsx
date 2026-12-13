@@ -36,7 +36,7 @@ const dewPoint = (t: number, rh: number) => {
 
 const visibilityText = (m?: number) => {
   if (m === undefined) return "No data";
-  if (m >= 10000) return "Perfectly clear";
+  if (m >= 10000) return "Excellent";
   if (m >= 5000) return "Clear";
   if (m >= 2000) return "Light haze";
   if (m >= 1000) return "Hazy";

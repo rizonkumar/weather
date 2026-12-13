@@ -11,16 +11,17 @@ import { avg, groupByDay } from "@/lib/forecast";
 
 interface WeatherForecastProps {
   data: ForecastData;
+  /** Current reading, folded into today's range so it matches the hero. */
+  current?: { dt: number; temp: number };
   className?: string;
 }
 
-
-const WeatherForecast = ({ data, className }: WeatherForecastProps) => {
+const WeatherForecast = ({ data, current, className }: WeatherForecastProps) => {
   const [expanded, setExpanded] = useState<string | null>(null);
   const { temp, speed, precip } = useUnits();
   const now = useNow(60_000);
   const tz = data.city.timezone;
-  const days = groupByDay(data);
+  const days = groupByDay(data, current);
   const todayKey = localDayKey(now / 1000, tz);
 
   const lo = Math.min(...days.map((d) => d.min));

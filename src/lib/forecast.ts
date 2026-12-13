@@ -20,7 +20,12 @@ export interface DailyForecast {
 
 export const avg = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) / xs.length);
 
-export function groupByDay(data: ForecastData) {
+/**
+ * Groups 3-hourly entries into local days. Pass the current reading so
+ * "today" includes the temperature right now: the hero and the 5-day list
+ * then show the same high and low.
+ */
+export function groupByDay(data: ForecastData, current?: { dt: number; temp: number }) {
   const tz = data.city.timezone;
   const days = new Map<string, DailyForecast>();
 
@@ -61,6 +66,14 @@ export function groupByDay(data: ForecastData) {
     if (distance < day.repDistance) {
       day.representative = item;
       day.repDistance = distance;
+    }
+  }
+
+  if (current) {
+    const today = days.get(localDayKey(current.dt, tz));
+    if (today) {
+      today.min = Math.min(today.min, current.temp);
+      today.max = Math.max(today.max, current.temp);
     }
   }
 

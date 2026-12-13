@@ -1,7 +1,10 @@
 import type { PropsWithChildren } from "react";
 import Header from "@/components/header";
 
-const Layout = ({ children }: PropsWithChildren) => {
+const footerLink =
+  "rounded-sm font-medium text-foreground/80 underline decoration-border underline-offset-4 transition-colors hover:text-foreground hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+const Layout =({ children }: PropsWithChildren) => {
   return (
     <div className="flex min-h-dvh flex-col">
       <a
@@ -19,14 +22,30 @@ const Layout = ({ children }: PropsWithChildren) => {
       </main>
       <footer className="border-t">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-muted-foreground sm:flex-row sm:px-6">
-          <p>Built by Rizon Kumar Rahi</p>
+          <p>
+            Built by{" "}
+            <a href="https://rizonkumarrahi.in/" className={footerLink}>
+              Rizon Kumar Rahi
+            </a>
+            <span aria-hidden="true" className="mx-2">
+              ·
+            </span>
+            <a
+              href="https://github.com/rizonkumar/weather"
+              target="_blank"
+              rel="noreferrer"
+              className={footerLink}
+            >
+              Source
+            </a>
+          </p>
           <p>
             Weather data by{" "}
             <a
               href="https://openweathermap.org/"
               target="_blank"
               rel="noreferrer"
-              className="font-medium underline-offset-4 hover:text-foreground hover:underline"
+              className={footerLink}
             >
               OpenWeather
             </a>
