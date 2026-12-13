@@ -1,4 +1,3 @@
-import type { ForecastData } from "@/api/type";
 import {
   Area,
   AreaChart,
@@ -12,23 +11,31 @@ import WeatherIcon from "@/components/weather-icon";
 import { useUnits } from "@/context/units-provider";
 import { cn } from "@/lib/utils";
 import { formatLocal, ribbonColor } from "@/lib/weather";
+import { upcomingHours, type Forecast } from "@/lib/forecast";
+import { useNow } from "@/hooks/use-now";
 
 interface HourlyTemperatureProps {
-  data: ForecastData;
+  forecast: Forecast;
 }
 
-const HourlyTemperature = ({ data }: HourlyTemperatureProps) => {
-  const { tempValue, temp, speed } = useUnits();
-  const tz = data.city.timezone;
+/** Width of one hour column; the chart scrolls sideways below this. */
+const COLUMN = 45;
 
-  const hours = data.list.slice(0, 9).map((item, i) => ({
+const HourlyTemperature = ({ forecast }: HourlyTemperatureProps) => {
+  const { tempValue, temp, speed } = useUnits();
+  const now = useNow(60_000) / 1000;
+  const { tz, step } = forecast;
+  // 24 hours ahead: 24 hourly points, or 9 three-hourly ones (now + 8).
+  const points = upcomingHours(forecast, now, step === 1 ? 24 : 9);
+
+  const hours = points.map((item, i) => ({
     key: item.dt,
     time: i === 0 ? "Now" : formatLocal(item.dt, tz, "ha").toLowerCase(),
-    value: tempValue(item.main.temp),
-    celsius: item.main.temp,
-    weather: item.weather[0],
-    pop: Math.round((item.pop ?? 0) * 100),
-    wind: item.wind.speed,
+    value: tempValue(item.temp),
+    celsius: item.temp,
+    weather: { icon: item.icon, description: item.description },
+    pop: Math.round(item.pop * 100),
+    wind: item.wind,
   }));
 
   const temps = hours.map((h) => h.celsius);
@@ -38,12 +45,12 @@ const HourlyTemperature = ({ data }: HourlyTemperatureProps) => {
   return (
     <Panel
       title="Next 24 hours"
-      meta="Every 3 hours"
+      meta={step === 1 ? "Every hour" : "Every 3 hours"}
       bodyClassName="p-0 sm:p-0"
     >
       {/* Chart and columns share one scroller so each point sits above its column. */}
       <div className="overflow-x-auto [scrollbar-width:none]">
-        <div className="min-w-[600px] px-2">
+        <div className="px-2" style={{ minWidth: hours.length * COLUMN }}>
           {/* Line coloured by the temperature ribbon: warm at the top, cold at the bottom. */}
           <div
             className="h-[110px] pt-4 sm:h-[130px]"
@@ -120,7 +127,7 @@ const HourlyTemperature = ({ data }: HourlyTemperatureProps) => {
             {hours.map((h, i) => (
               <li
                 key={h.key}
-                className="flex flex-col items-center gap-2 px-1 pt-3"
+                className="flex flex-col items-center gap-2 pt-3"
               >
                 <span
                   className={cn(

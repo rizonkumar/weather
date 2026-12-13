@@ -1,5 +1,4 @@
-import type { ForecastData } from "@/api/type";
-import type { DailyForecast } from "@/lib/forecast";
+import type { Forecast } from "@/lib/forecast";
 import { formatLocal, localDayKey } from "@/lib/weather";
 
 /** Unit-free look ahead; the hero formats the temperatures. */
@@ -11,6 +10,7 @@ export interface Outlook {
 }
 
 const LIKELY = 0.5;
+const DAYS_AHEAD = 7;
 
 function partOfDay(hour: number) {
   if (hour >= 5 && hour < 12) return "morning";
@@ -31,18 +31,15 @@ function when(dt: number, nowDt: number, tz: number) {
   return `${formatLocal(dt, tz, "EEEE")} ${part}`;
 }
 
-export function buildOutlook(
-  forecast: ForecastData,
-  days: DailyForecast[],
-  nowDt: number,
-): Outlook {
-  const tz = forecast.city.timezone;
-  const next = forecast.list.find((item) => (item.pop ?? 0) >= LIKELY);
+export function buildOutlook(forecast: Forecast, nowDt: number): Outlook {
+  const { tz, days } = forecast;
+  // Skip hours already past (Open-Meteo's hourly list starts at midnight).
+  const next = forecast.hours.find((h) => h.dt + 3600 > nowDt && h.pop >= LIKELY);
 
-  let precip = "No rain expected in the next 5 days.";
+  let precip = `No rain expected in the next ${Math.min(days.length, DAYS_AHEAD)} days.`;
   if (next) {
-    const main = next.weather[0]?.main;
-    const kind = main === "Snow" ? "Snow" : main === "Thunderstorm" ? "Storms" : "Rain";
+    const glyph = next.icon.slice(0, 2);
+    const kind = glyph === "13" ? "Snow" : glyph === "11" ? "Storms" : "Rain";
     precip =
       next.dt - nowDt < 3 * 3600
         ? `${kind} likely in the next few hours.`

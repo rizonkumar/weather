@@ -111,3 +111,7 @@ export function ribbonColor(celsius: number) {
   }
   return RIBBON[RIBBON.length - 1][1];
 }
+
+/** WHO UV index bands. */
+export const uvText = (uv: number) =>
+  uv < 3 ? "Low" : uv < 6 ? "Moderate" : uv < 8 ? "High" : uv < 11 ? "Very high" : "Extreme";

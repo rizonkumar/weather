@@ -36,7 +36,7 @@ const CurrentWeather = ({
     .join(", ");
   const localTime = formatLocal(now / 1000, data.timezone, "EEEE h:mm a");
 
-  // Position of "now" on the 5-day range, for the ribbon marker.
+  // Position of "now" on the forecast range, for the ribbon marker.
   const high = today?.max ?? temp_max;
   const low = today?.min ?? temp_min;
   const lo = Math.min(range?.min ?? temp_min, t);
@@ -96,7 +96,7 @@ const CurrentWeather = ({
             </div>
             <div className="tabular mt-1.5 flex justify-between text-xs text-muted-foreground">
               <span>{temp(lo)}</span>
-              <span>{range ? "5-day range" : "Today"}</span>
+              <span>{range ? `${range.days}-day range` : "Today"}</span>
               <span>{temp(hi)}</span>
             </div>
           </div>

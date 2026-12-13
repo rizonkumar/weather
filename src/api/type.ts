@@ -148,8 +148,8 @@ export interface CurrentWeatherProps {
   locationName?: Partial<GeocodingResponse>;
   isCurrentLocation?: boolean;
   /** Temperature range (°C) across the forecast, for the ribbon. */
-  range?: { min: number; max: number };
-  /** Today's high and low (°C), shared with the 5-day list. */
+  range?: { min: number; max: number; days: number };
+  /** Today's high and low (°C), shared with the daily list. */
   today?: { min: number; max: number };
   /** Plain-language look ahead, built from the forecast. */
   outlook?: import("@/lib/outlook").Outlook;

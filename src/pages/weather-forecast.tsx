@@ -1,27 +1,23 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
-import type { ForecastData } from "@/api/type";
 import { Panel } from "@/components/panel";
 import WeatherIcon from "@/components/weather-icon";
 import { useUnits } from "@/context/units-provider";
 import { useNow } from "@/hooks/use-now";
 import { cn } from "@/lib/utils";
-import { formatLocal, localDayKey, ribbonColor } from "@/lib/weather";
-import { avg, groupByDay } from "@/lib/forecast";
+import { formatLocal, localDayKey, ribbonColor, uvText } from "@/lib/weather";
+import type { Forecast } from "@/lib/forecast";
 
 interface WeatherForecastProps {
-  data: ForecastData;
-  /** Current reading, folded into today's range so it matches the hero. */
-  current?: { dt: number; temp: number };
+  forecast: Forecast;
   className?: string;
 }
 
-const WeatherForecast = ({ data, current, className }: WeatherForecastProps) => {
+const WeatherForecast = ({ forecast, className }: WeatherForecastProps) => {
   const [expanded, setExpanded] = useState<string | null>(null);
   const { temp, speed, precip } = useUnits();
   const now = useNow(60_000);
-  const tz = data.city.timezone;
-  const days = groupByDay(data, current);
+  const { tz, days } = forecast;
   const todayKey = localDayKey(now / 1000, tz);
 
   const lo = Math.min(...days.map((d) => d.min));
@@ -29,18 +25,18 @@ const WeatherForecast = ({ data, current, className }: WeatherForecastProps) => 
   const span = Math.max(hi - lo, 1);
 
   return (
-    <Panel className={className} title="5-day forecast" meta={`${temp(lo)} – ${temp(hi)}`} bodyClassName="px-2 py-1 sm:px-2 sm:py-1">
-      <ul className="divide-y">
+    <Panel className={className} title={`${days.length}-day forecast`} meta={`${temp(lo)} – ${temp(hi)}`} bodyClassName="flex flex-col px-2 py-1 sm:px-2 sm:py-1">
+      <ul className="flex flex-1 flex-col divide-y">
         {days.map((day) => {
           const isOpen = expanded === day.key;
-          const label = day.key === todayKey ? "Today" : formatLocal(day.date, tz, "EEEE");
-          const condition = day.representative.weather[0];
+          const label = day.key === todayKey ? "Today" : formatLocal(day.dt, tz, "EEEE");
+          const condition = { icon: day.icon, description: day.description };
           const left = ((day.min - lo) / span) * 100;
           const width = Math.max(((day.max - day.min) / span) * 100, 6);
           const pop = Math.round(day.pop * 100);
 
           return (
-            <li key={day.key}>
+            <li key={day.key} className="flex flex-1 flex-col justify-center">
               <button
                 type="button"
                 onClick={() => setExpanded(isOpen ? null : day.key)}
@@ -88,13 +84,17 @@ const WeatherForecast = ({ data, current, className }: WeatherForecastProps) => 
                   className="animate-in fade-in-0 slide-in-from-top-1 px-3 pt-1 pb-4 duration-200"
                 >
                   <p className="mb-3 text-sm text-muted-foreground first-letter:uppercase">
-                    {condition.description} on {formatLocal(day.date, tz, "MMMM d")}
+                    {condition.description} on {formatLocal(day.dt, tz, "EEEE, MMMM d")}
                   </p>
                   <dl className="tabular grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
-                    <Stat label="Humidity" value={`${avg(day.humidity)}%`} />
-                    <Stat label="Max wind" value={speed(day.wind)} />
-                    <Stat label="Rain total" value={day.rain > 0 ? precip(day.rain) : "None"} />
-                    <Stat label="Cloud cover" value={`${avg(day.clouds)}%`} />
+                    <Stat label="Rain total" value={day.rain >= 0.1 ? precip(day.rain) : "None"} />
+                    <Stat label="Wind" value={speed(day.wind)} hint={day.gust ? `Gusts ${speed(day.gust)}` : undefined} />
+                    {day.uv !== undefined ? (
+                      <Stat label="UV index" value={Math.round(day.uv)} hint={uvText(day.uv)} />
+                    ) : (
+                      <Stat label="Cloud cover" value={day.clouds !== undefined ? `${day.clouds}%` : "—"} />
+                    )}
+                    <Stat label="Humidity" value={day.humidity !== undefined ? `${Math.round(day.humidity)}%` : "—"} />
                   </dl>
                 </div>
               )}
@@ -106,11 +106,12 @@ const WeatherForecast = ({ data, current, className }: WeatherForecastProps) => 
   );
 };
 
-function Stat({ label, value }: { label: string; value: React.ReactNode }) {
+function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
   return (
     <div>
       <dt className="label">{label}</dt>
       <dd className="mt-0.5 font-medium">{value}</dd>
+      {hint && <dd className="text-xs text-muted-foreground">{hint}</dd>}
     </div>
   );
 }

@@ -1,11 +1,13 @@
 import {
   Cloud,
+  CloudRain,
   Droplets,
   Eye,
   Gauge,
   Navigation,
   Sunrise,
   Sunset,
+  Sun,
   Thermometer,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -18,11 +20,16 @@ import {
   daylightProgress,
   durationLabel,
   formatLocal,
+  uvText,
   windDirection,
 } from "@/lib/weather";
 
 interface WeatherDetailsProps {
   data: WeatherData;
+  /** UV index right now (Open-Meteo); the tile is hidden without it. */
+  uv?: number;
+  /** Rain expected over the whole of today, mm. */
+  rainToday?: number;
   className?: string;
 }
 
@@ -58,8 +65,8 @@ const humidityText = (h: number) =>
 const pressureText = (p: number) =>
   p < 1000 ? "Low — unsettled" : p > 1022 ? "High — settled" : "Normal";
 
-const WeatherDetails = ({ data, className }: WeatherDetailsProps) => {
-  const { speed, distance, tempWithUnit } = useUnits();
+const WeatherDetails = ({ data, uv, rainToday, className }: WeatherDetailsProps) => {
+  const { speed, distance, tempWithUnit, precip } = useUnits();
   const { wind, main, sys, visibility, clouds, timezone } = data;
 
   const now = useNow(60_000) / 1000;
@@ -110,6 +117,19 @@ const WeatherDetails = ({ data, className }: WeatherDetailsProps) => {
       hint: cloudText(clouds?.all),
       icon: Cloud,
     },
+    ...(uv !== undefined
+      ? [{ title: "UV index", value: String(Math.round(uv)), hint: uvText(uv), icon: Sun }]
+      : []),
+    ...(rainToday !== undefined
+      ? [
+          {
+            title: "Rest of today",
+            value: rainToday >= 0.1 ? precip(rainToday) : "None",
+            hint: rainToday >= 0.1 ? "Rain expected" : "Staying dry",
+            icon: CloudRain,
+          },
+        ]
+      : []),
   ];
 
   return (

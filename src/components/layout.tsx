@@ -48,6 +48,15 @@ const Layout =({ children }: PropsWithChildren) => {
               className={footerLink}
             >
               OpenWeather
+            </a>{" "}
+            and{" "}
+            <a
+              href="https://open-meteo.com/"
+              target="_blank"
+              rel="noreferrer"
+              className={footerLink}
+            >
+              Open-Meteo
             </a>
           </p>
         </div>

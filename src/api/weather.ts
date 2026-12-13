@@ -72,6 +72,15 @@ class WeatherAPI {
     return this.fetchData<AirPollutionData>(url, signal);
   }
 
+  /** Hourly air quality for about the next 4 days. */
+  getAirPollutionForecast({ lat, lon }: Coordinates, signal?: AbortSignal) {
+    const url = this.createUrl(`${API_CONFIG.BASE_URL}/air_pollution/forecast`, {
+      lat,
+      lon,
+    });
+    return this.fetchData<AirPollutionData>(url, signal);
+  }
+
   reverseGeocode({ lat, lon }: Coordinates, signal?: AbortSignal) {
     const url = this.createUrl(`${API_CONFIG.GEO}/reverse`, {
       lat,
