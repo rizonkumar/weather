@@ -44,6 +44,8 @@ export interface WeatherData {
   };
   name: string;
   dt: number;
+  /** Shift in seconds from UTC for the location */
+  timezone: number;
   visibility?: number;
   clouds?: {
     all: number;
@@ -103,6 +105,23 @@ export interface ForecastData {
   };
 }
 
+export interface AirPollutionData {
+  list: {
+    dt: number;
+    main: { aqi: number };
+    components: {
+      co: number;
+      no: number;
+      no2: number;
+      o3: number;
+      so2: number;
+      pm2_5: number;
+      pm10: number;
+      nh3: number;
+    };
+  }[];
+}
+
 export interface SearchHistoryItem {
   id: string;
   query: string;
@@ -124,17 +143,18 @@ export interface FavoriteCity {
   addedAt: number;
 }
 
-export interface FavoriteCityTabletProps {
-  id: string;
-  name: string;
-  lat: number;
-  lon: number;
-  onRemove: (id: string) => void;
-}
-
 export interface CurrentWeatherProps {
   data: WeatherData;
-  locationName?: GeocodingResponse;
-  isFavorite: boolean;
-  onToggleFavorite: () => void;
+  locationName?: Partial<GeocodingResponse>;
+  isCurrentLocation?: boolean;
+  /** Temperature range (°C) across the forecast, for the ribbon. */
+  range?: { min: number; max: number; days: number };
+  /** Today's high and low (°C), shared with the daily list. */
+  today?: { min: number; max: number };
+  /** Plain-language look ahead, built from the forecast. */
+  outlook?: import("@/lib/outlook").Outlook;
+  /** Chance of precipitation in the next 3 hours, 0–100. */
+  nextPop?: number;
+  /** Buttons shown next to the place name (save, refresh). */
+  actions?: React.ReactNode;
 }

@@ -1,73 +1,127 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 
-type Theme = "dark" | "light" | "system";
+/**
+ * Theme model (see modern-web-guidance "dark-mode-toggle"):
+ *  - "system": nothing stored, follow the OS preference (default)
+ *  - "light" / "dark": an explicit override, stored in localStorage
+ */
+export type Theme = "light" | "dark" | "system";
+export type ResolvedTheme = "light" | "dark";
 
-type ThemeProviderProps = {
-  children: React.ReactNode;
-  defaultTheme?: Theme;
-  storageKey?: string;
+const STORAGE_KEY = "vite-ui-theme";
+const THEME_COLOR: Record<ResolvedTheme, string> = {
+  light: "#f8fafb",
+  dark: "#14171c",
 };
 
 type ThemeProviderState = {
   theme: Theme;
+  resolvedTheme: ResolvedTheme;
+  systemTheme: ResolvedTheme;
   setTheme: (theme: Theme) => void;
+  /** Flip what is on screen. Returns to "system" when the target matches the OS. */
+  toggleTheme: () => void;
 };
 
-const initialState: ThemeProviderState = {
-  theme: "system",
-  setTheme: () => null,
-};
+const ThemeProviderContext = createContext<ThemeProviderState | undefined>(
+  undefined,
+);
 
-const ThemeProviderContext = createContext<ThemeProviderState>(initialState);
+const darkQuery = () => window.matchMedia("(prefers-color-scheme: dark)");
 
-export function ThemeProvider({
-  children,
-  defaultTheme = "system",
-  storageKey = "vite-ui-theme",
-  ...props
-}: ThemeProviderProps) {
-  const [theme, setTheme] = useState<Theme>(
-    () => (localStorage.getItem(storageKey) as Theme) || defaultTheme,
+function readStored(): Theme {
+  try {
+    const value = localStorage.getItem(STORAGE_KEY);
+    return value === "light" || value === "dark" ? value : "system";
+  } catch {
+    return "system";
+  }
+}
+
+function writeStored(theme: Theme) {
+  try {
+    if (theme === "system") localStorage.removeItem(STORAGE_KEY);
+    else localStorage.setItem(STORAGE_KEY, theme);
+  } catch {
+    // Storage blocked: the theme still applies for this session.
+  }
+}
+
+function applyToDocument(theme: Theme, resolved: ResolvedTheme) {
+  const root = document.documentElement;
+  root.classList.remove("light", "dark");
+  root.classList.add(resolved);
+  document
+    .querySelector('meta[name="color-scheme"]')
+    ?.setAttribute("content", theme === "system" ? "light dark" : theme);
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute("content", THEME_COLOR[resolved]);
+}
+
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const [theme, setThemeState] = useState<Theme>(readStored);
+  const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() =>
+    darkQuery().matches ? "dark" : "light",
   );
 
+  const resolvedTheme: ResolvedTheme =
+    theme === "system" ? systemTheme : theme;
+
+  // Follow OS changes (e.g. automatic day/night switching).
   useEffect(() => {
-    const root = window.document.documentElement;
+    const mq = darkQuery();
+    const onChange = () => setSystemTheme(mq.matches ? "dark" : "light");
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
-    root.classList.remove("light", "dark");
+  // Stay in sync when the theme is changed in another tab.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY || e.key === null) setThemeState(readStored());
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
-    if (theme === "system") {
-      const systemTheme = window.matchMedia("(prefers-color-scheme: dark)")
-        .matches
-        ? "dark"
-        : "light";
+  useEffect(() => {
+    applyToDocument(theme, resolvedTheme);
+  }, [theme, resolvedTheme]);
 
-      root.classList.add(systemTheme);
-      return;
-    }
+  const setTheme = useCallback((next: Theme) => {
+    writeStored(next);
+    setThemeState(next);
+  }, []);
 
-    root.classList.add(theme);
-  }, [theme]);
+  const toggleTheme = useCallback(() => {
+    const target: ResolvedTheme = resolvedTheme === "dark" ? "light" : "dark";
+    // Toggling back to what the OS wants means "undo my override".
+    setTheme(target === systemTheme ? "system" : target);
+  }, [resolvedTheme, systemTheme, setTheme]);
 
-  const value = {
-    theme,
-    setTheme: (theme: Theme) => {
-      localStorage.setItem(storageKey, theme);
-      setTheme(theme);
-    },
-  };
+  const value = useMemo(
+    () => ({ theme, resolvedTheme, systemTheme, setTheme, toggleTheme }),
+    [theme, resolvedTheme, systemTheme, setTheme, toggleTheme],
+  );
 
   return (
-    <ThemeProviderContext.Provider {...props} value={value}>
+    <ThemeProviderContext.Provider value={value}>
       {children}
     </ThemeProviderContext.Provider>
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useTheme = () => {
   const context = useContext(ThemeProviderContext);
-
-  if (context === undefined)
-    throw new Error("useTheme must be used within a ThemeProvider");
-
+  if (!context) throw new Error("useTheme must be used within a ThemeProvider");
   return context;
 };

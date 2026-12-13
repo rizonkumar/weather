@@ -1,216 +1,165 @@
-import { ForecastData } from "@/api/type";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { format } from "date-fns";
-import { cn } from "@/lib/utils";
-import { CloudRain } from "lucide-react";
-import { motion } from "framer-motion";
-import WeatherIcon from "@/components/weather-icon";
 import {
-  CartesianGrid,
-  Line,
-  LineChart,
+  Area,
+  AreaChart,
   ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  Tooltip,
 } from "recharts";
+import { Panel } from "@/components/panel";
+import WeatherIcon from "@/components/weather-icon";
+import { useUnits } from "@/context/units-provider";
+import { cn } from "@/lib/utils";
+import { formatLocal, ribbonColor } from "@/lib/weather";
+import { upcomingHours, type Forecast } from "@/lib/forecast";
+import { useNow } from "@/hooks/use-now";
 
 interface HourlyTemperatureProps {
-  data: ForecastData;
+  forecast: Forecast;
 }
 
-const HourlyTemperature = ({ data }: HourlyTemperatureProps) => {
-  const chartData = data.list.slice(0, 8).map((item) => ({
-    time: format(new Date(item.dt * 1000), "ha"),
-    temp: Math.round(item.main.temp_max),
-    weather: item.weather[0],
-    pop: item.pop ?? 0,
-    humidity: item.main.humidity,
-    wind: item.wind.speed,
+/** Width of one hour column; the chart scrolls sideways below this. */
+const COLUMN = 45;
+
+const HourlyTemperature = ({ forecast }: HourlyTemperatureProps) => {
+  const { tempValue, temp, speed } = useUnits();
+  const now = useNow(60_000) / 1000;
+  const { tz, step } = forecast;
+  // 24 hours ahead: 24 hourly points, or 9 three-hourly ones (now + 8).
+  const points = upcomingHours(forecast, now, step === 1 ? 24 : 9);
+
+  const hours = points.map((item, i) => ({
+    key: item.dt,
+    time: i === 0 ? "Now" : formatLocal(item.dt, tz, "ha").toLowerCase(),
+    value: tempValue(item.temp),
+    celsius: item.temp,
+    weather: { icon: item.icon, description: item.description },
+    pop: Math.round(item.pop * 100),
+    wind: item.wind,
   }));
 
+  const temps = hours.map((h) => h.celsius);
+  const cMin = Math.min(...temps);
+  const cMax = Math.max(...temps);
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.2fr] gap-4">
-      {/* Temperature Chart */}
-      <Card className="bg-card/60 backdrop-blur-sm border-border shadow-sm">
-        <CardHeader className="flex flex-col space-y-2 sm:space-y-0 sm:flex-row sm:items-center sm:justify-between p-4 md:p-6">
-          <CardTitle className="text-base sm:text-lg font-bold">
-            Temperature Trend
-          </CardTitle>
-          <div className="flex items-center gap-3 sm:gap-4">
-            <div className="flex items-center gap-1.5">
-              <div className="h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full bg-blue-500" />
-              <span className="text-xs sm:text-sm text-muted-foreground font-semibold uppercase tracking-wider">
-                Temp Trend
-              </span>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="p-4 md:p-6 pt-0">
-          <div className="h-[200px] sm:h-[250px] md:h-[280px] w-full">
-            <ResponsiveContainer>
-              <LineChart
-                data={chartData}
-                margin={{ top: 20, right: 5, left: -20, bottom: 0 }}
+    <Panel
+      title="Next 24 hours"
+      meta={step === 1 ? "Every hour" : "Every 3 hours"}
+      bodyClassName="p-0 sm:p-0"
+    >
+      {/* Chart and columns share one scroller so each point sits above its column. */}
+      <div className="overflow-x-auto [scrollbar-width:none]">
+        <div className="px-2" style={{ minWidth: hours.length * COLUMN }}>
+          {/* Line coloured by the temperature ribbon: warm at the top, cold at the bottom. */}
+          <div
+            className="h-[110px] pt-4 sm:h-[130px]"
+            style={{ paddingInline: `calc(100% / ${hours.length * 2})` }}
+          >
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart
+                data={hours}
+                margin={{ top: 6, right: 0, left: 0, bottom: 0 }}
               >
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="hsl(var(--border))"
-                  opacity={0.25}
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="time"
-                  stroke="hsl(var(--muted-foreground))"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fontSize: "10px", dy: 10, fontWeight: 500 }}
-                />
-                <YAxis
-                  stroke="hsl(var(--muted-foreground))"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                  tickFormatter={(value) => `${value}°`}
-                  domain={["dataMin - 2", "dataMax + 2"]}
-                  tick={{ fontSize: "10px", fontWeight: 500 }}
-                />
+                <defs>
+                  <linearGradient id="ribbonStroke" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={ribbonColor(cMax)} />
+                    <stop offset="100%" stopColor={ribbonColor(cMin)} />
+                  </linearGradient>
+                  <linearGradient id="ribbonFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop
+                      offset="0%"
+                      stopColor={ribbonColor(cMax)}
+                      stopOpacity={0.18}
+                    />
+                    <stop
+                      offset="100%"
+                      stopColor={ribbonColor(cMin)}
+                      stopOpacity={0}
+                    />
+                  </linearGradient>
+                </defs>
+                <XAxis dataKey="time" hide />
+                <YAxis hide domain={["dataMin - 2", "dataMax + 2"]} />
                 <Tooltip
-                  cursor={{ stroke: "hsl(var(--border))", strokeWidth: 1, strokeDasharray: "4 4" }}
+                  cursor={{ stroke: "var(--rule)", strokeWidth: 1 }}
+                  isAnimationActive={false}
                   content={({ active, payload }) => {
-                    if (active && payload?.length) {
-                      const weatherData = payload[0].payload.weather;
-                      return (
-                        <div className="rounded-xl border border-border bg-card/95 backdrop-blur-sm p-3.5 shadow-lg max-w-xs">
-                          <div className="grid gap-2">
-                            <div className="flex items-center gap-3">
-                              <div className="p-1 rounded-lg bg-muted/50 border border-border/20">
-                                <WeatherIcon iconCode={weatherData.icon} size={36} />
-                              </div>
-                              <div>
-                                <p className="text-xs sm:text-sm font-extrabold capitalize text-foreground leading-tight">
-                                  {weatherData.description}
-                                </p>
-                                <p className="text-[10px] sm:text-xs text-muted-foreground mt-0.5 font-medium">
-                                  Forecast at {payload[0].payload.time}
-                                </p>
-                              </div>
-                            </div>
-                            <div className="grid grid-cols-3 gap-3 pt-2 mt-1 border-t border-border/40 text-center">
-                              <div>
-                                <p className="text-[9px] text-muted-foreground font-semibold uppercase tracking-wider">
-                                  Temp
-                                </p>
-                                <p className="text-xs sm:text-sm font-black text-blue-500 mt-0.5">
-                                  {payload[0].value}°
-                                </p>
-                              </div>
-                              <div>
-                                <p className="text-[9px] text-muted-foreground font-semibold uppercase tracking-wider">
-                                  Humidity
-                                </p>
-                                <p className="text-xs sm:text-sm font-black text-sky-500 mt-0.5">
-                                  {payload[0].payload.humidity}%
-                                </p>
-                              </div>
-                              <div>
-                                <p className="text-[9px] text-muted-foreground font-semibold uppercase tracking-wider">
-                                  Precip.
-                                </p>
-                                <p className="text-xs sm:text-sm font-black text-blue-400 mt-0.5">
-                                  {Math.round(payload[0].payload.pop * 100)}%
-                                </p>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    }
-                    return null;
+                    if (!active || !payload?.length) return null;
+                    const h = payload[0].payload as (typeof hours)[number];
+                    return (
+                      <div className="tabular rounded-md border bg-popover px-3 py-2 text-sm shadow-overlay">
+                        <p className="font-medium">
+                          {h.time} · {temp(h.celsius)}
+                        </p>
+                        <p className="text-xs text-muted-foreground first-letter:uppercase">
+                          {h.weather.description} · {h.pop}% rain ·{" "}
+                          {speed(h.wind)}
+                        </p>
+                      </div>
+                    );
                   }}
                 />
-                <Line
+                <Area
                   type="monotone"
-                  dataKey="temp"
-                  stroke="#3b82f6"
+                  dataKey="value"
+                  stroke="url(#ribbonStroke)"
                   strokeWidth={2.5}
+                  fill="url(#ribbonFill)"
                   dot={false}
-                  activeDot={{ r: 5, strokeWidth: 0, fill: "#3b82f6" }}
+                  activeDot={{
+                    r: 4,
+                    strokeWidth: 2,
+                    stroke: "var(--surface)",
+                    fill: "var(--fg)",
+                  }}
+                  animationDuration={500}
                 />
-              </LineChart>
+              </AreaChart>
             </ResponsiveContainer>
           </div>
-        </CardContent>
-      </Card>
 
-      {/* Hourly Forecast Cards */}
-      <Card className="bg-card/60 backdrop-blur-sm border-border shadow-sm">
-        <CardHeader className="p-4 md:p-6">
-          <CardTitle className="text-base sm:text-lg font-bold">
-            Hourly Forecast
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-4 md:p-6 pt-0">
-          <motion.div 
-            variants={{
-              hidden: {},
-              show: {
-                transition: {
-                  staggerChildren: 0.04
-                }
-              }
-            }}
-            initial="hidden"
-            animate="show"
-            className="space-y-2 sm:space-y-2.5 overflow-y-auto max-h-[220px] sm:max-h-[270px] md:max-h-[300px] pr-2 scrollbar-thin scrollbar-thumb-muted"
+          {/* Columns aligned under the chart */}
+          <ol
+            aria-label="Hourly forecast"
+            className="grid grid-flow-col pb-4 [grid-auto-columns:1fr]"
           >
-            {chartData.map((hour, idx) => (
-              <motion.div
-                key={idx}
-                variants={{
-                  hidden: { opacity: 0, x: -10 },
-                  show: { opacity: 1, x: 0 }
-                }}
-                whileHover={{ scale: 1.015, x: 2 }}
-                className={cn(
-                  "flex items-center justify-between p-2.5 sm:p-3",
-                  "rounded-xl bg-muted/20 border border-border/80 transition-all duration-300",
-                  "hover:bg-muted/40 hover:border-primary/20 cursor-default"
-                )}
+            {hours.map((h, i) => (
+              <li
+                key={h.key}
+                className="flex flex-col items-center gap-2 pt-3"
               >
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-xl bg-background border border-border/50 shrink-0 shadow-sm">
-                    <WeatherIcon iconCode={hour.weather.icon} size={32} className="h-7 w-7 sm:h-8 sm:w-8" />
-                  </div>
-                  <div>
-                    <p className="text-sm sm:text-base font-bold text-foreground">
-                      {hour.time}
-                    </p>
-                    <div className="flex items-center gap-1.5 mt-0.5">
-                      <p className="text-xs sm:text-sm text-muted-foreground capitalize">
-                        {hour.weather.description}
-                      </p>
-                      {hour.pop > 0 && (
-                        <span className="inline-flex items-center gap-0.5 text-[10px] text-blue-600 dark:text-blue-400 font-bold bg-blue-500/10 px-1.5 py-0.5 rounded-full shrink-0">
-                          <CloudRain className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
-                          {Math.round(hour.pop * 100)}%
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-lg sm:text-2xl font-black text-foreground">
-                    {hour.temp}°
-                  </div>
-                </div>
-              </motion.div>
+                <span
+                  className={cn(
+                    "tabular text-xs font-medium",
+                    i === 0 ? "text-ember" : "text-muted-foreground",
+                  )}
+                >
+                  {h.time}
+                </span>
+                <WeatherIcon
+                  iconCode={h.weather.icon}
+                  size={22}
+                  label={h.weather.description}
+                />
+                <span className="tabular text-base font-medium">
+                  {temp(h.celsius)}
+                </span>
+                <span
+                  className={cn(
+                    "tabular text-xs",
+                    h.pop >= 20 ? "text-rain" : "text-muted-foreground/70",
+                  )}
+                  aria-label={`${h.pop}% chance of rain`}
+                >
+                  {h.pop}%
+                </span>
+              </li>
             ))}
-          </motion.div>
-        </CardContent>
-      </Card>
-    </div>
+          </ol>
+        </div>
+      </div>
+    </Panel>
   );
 };
 

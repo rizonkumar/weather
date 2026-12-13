@@ -1,52 +1,87 @@
-import { Link } from "react-router-dom";
-import { useTheme } from "@/context/theme-provider.tsx";
+import { Link } from "react-router";
 import { Moon, Sun } from "lucide-react";
+import { useTheme } from "@/context/theme-provider";
+import { useUnits } from "@/context/units-provider";
+import { cn } from "@/lib/utils";
 import CitySearch from "./city-search";
 import { Logo } from "./logo";
-import { motion, AnimatePresence } from "framer-motion";
 
-function Header() {
-  const { theme, setTheme } = useTheme();
-  const isDark = theme === "dark";
+function ThemeToggle() {
+  const { resolvedTheme, theme, toggleTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
+  const label = `Switch to ${isDark ? "light" : "dark"} theme`;
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-border/80 bg-background/85 backdrop-blur-md">
-      <div className="container mx-auto flex h-14 md:h-16 items-center gap-2.5 sm:gap-4 px-3 sm:px-4 lg:px-8">
-        <Link to="/" className="flex-shrink-0 transition-opacity hover:opacity-90">
-          <Logo className="scale-90 sm:scale-100" />
+    <button
+      type="button"
+      onClick={toggleTheme}
+      aria-label={label}
+      title={theme === "system" ? `${label} (now following your system)` : label}
+      className="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-surface-2 hover:text-foreground active:bg-surface-2/70"
+    >
+      {/* Shows the current state; the label describes the action. */}
+      {isDark ? <Moon className="size-[18px]" /> : <Sun className="size-[18px]" />}
+    </button>
+  );
+}
+
+function UnitsToggle() {
+  const { units, setUnits } = useUnits();
+  const options = [
+    { value: "metric", label: "°C", name: "Celsius" },
+    { value: "imperial", label: "°F", name: "Fahrenheit" },
+  ] as const;
+
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Temperature units"
+      className="inline-flex h-9 shrink-0 items-center rounded-md border bg-surface p-[3px]"
+    >
+      {options.map((opt) => {
+        const active = units === opt.value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-label={opt.name}
+            onClick={() => setUnits(opt.value)}
+            className={cn(
+              "tabular h-full min-w-8 rounded-[4px] px-2 text-sm font-medium transition-colors duration-150",
+              active
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function Header() {
+  return (
+    <header className="sticky top-0 z-50 border-b bg-background">
+      <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:h-16 sm:gap-6 sm:px-6">
+        <Link to="/" aria-label="Weather, home" className="shrink-0 rounded-md">
+          <Logo className="[&>span:last-child]:hidden sm:[&>span:last-child]:inline" />
         </Link>
 
-        <div className="flex-1 min-w-0">
+        <div className="min-w-0 flex-1 sm:max-w-sm">
           <CitySearch />
         </div>
 
-        <motion.button
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.95 }}
-          onClick={() => setTheme(isDark ? "light" : "dark")}
-          className="flex-shrink-0 rounded-xl p-2 hover:bg-muted text-muted-foreground hover:text-foreground transition-colors border border-transparent hover:border-border/30"
-          aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
-        >
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={theme}
-              initial={{ rotate: -90, opacity: 0, scale: 0.75 }}
-              animate={{ rotate: 0, opacity: 1, scale: 1 }}
-              exit={{ rotate: 90, opacity: 0, scale: 0.75 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-            >
-              {isDark ? (
-                <Sun className="h-4.5 w-4.5 sm:h-5 sm:w-5 text-amber-500" />
-              ) : (
-                <Moon className="h-4.5 w-4.5 sm:h-5 sm:w-5 text-indigo-500" />
-              )}
-            </motion.div>
-          </AnimatePresence>
-        </motion.button>
+        <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+          <UnitsToggle />
+          <ThemeToggle />
+        </div>
       </div>
     </header>
   );
 }
 
 export default Header;
-
