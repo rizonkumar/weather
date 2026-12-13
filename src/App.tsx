@@ -1,20 +1,25 @@
-import "./App.css";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
-import Layout from "@/components/layout.tsx";
-import { ThemeProvider } from "@/context/theme-provider.tsx";
-import WeatherDashboard from "@/pages/weather-dashboard.tsx";
+import { BrowserRouter, Route, Routes } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
-import { CityPage } from "./pages/city-page";
-import { Toaster } from "./components/ui/sonner";
+import Layout from "@/components/layout";
+import { ThemeProvider } from "@/context/theme-provider";
+import { UnitsProvider } from "@/context/units-provider";
+import WeatherDashboard from "@/pages/weather-dashboard";
+import { CityPage } from "@/pages/city-page";
+import { NotFound } from "@/pages/not-found";
+import { Toaster } from "@/components/ui/sonner";
+import { WeatherApiError } from "@/api/weather";
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 1000 * 60 * 5, // 5 minutes
-      gcTime: 1000 * 60 * 10,
-      retry: false,
-      refetchOnWindowFocus: false,
+      staleTime: 1000 * 60 * 5,
+      gcTime: 1000 * 60 * 30,
+      // Retry network blips once, but never auth/not-found errors.
+      retry: (count, error) =>
+        count < 1 &&
+        !(error instanceof WeatherApiError && [401, 404].includes(error.status)),
+      refetchOnWindowFocus: true,
     },
   },
 });
@@ -23,17 +28,20 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <ThemeProvider defaultTheme="dark">
-          <Layout>
-            <Routes>
-              <Route path="/" element={<WeatherDashboard />} />
-              <Route path="/city/:cityName" element={<CityPage />} />
-            </Routes>
-          </Layout>
-          <Toaster richColors />
+        <ThemeProvider>
+          <UnitsProvider>
+            <Layout>
+              <Routes>
+                <Route path="/" element={<WeatherDashboard />} />
+                <Route path="/city/:cityName" element={<CityPage />} />
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </Layout>
+            <Toaster />
+          </UnitsProvider>
         </ThemeProvider>
       </BrowserRouter>
-      <ReactQueryDevtools initialIsOpen={false} />
+      {import.meta.env.DEV && <ReactQueryDevtools initialIsOpen={false} />}
     </QueryClientProvider>
   );
 }

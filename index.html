@@ -3,7 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Live weather, hourly and 5-day forecasts, air quality and weather maps for your location and favourite cities." />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f8fafb" />
+    <!-- Apply the saved theme before first paint to avoid a flash of the wrong theme.
+         Keep this tiny: the full logic lives in src/context/theme-provider.tsx. -->
+    <script>
+      (function () {
+        var stored = null;
+        try { stored = localStorage.getItem("vite-ui-theme"); } catch (e) {}
+        var theme = stored === "light" || stored === "dark" ? stored
+          : (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        var root = document.documentElement;
+        root.classList.add(theme);
+        document.querySelector('meta[name="color-scheme"]').content = stored === "light" || stored === "dark" ? stored : "light dark";
+        document.querySelector('meta[name="theme-color"]').content = theme === "dark" ? "#14171c" : "#f8fafb";
+      })();
+    </script>
     <title>Weather App - Rizon Rahi</title>
   </head>
   <body>

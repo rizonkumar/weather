@@ -1,280 +1,140 @@
-import { useEffect, useState, useRef } from 'react';
-import { Viewer, Entity, ImageryLayer } from 'resium';
-import { Cartesian3, Color, Math, UrlTemplateImageryProvider, Camera, Scene, Viewer as CesiumViewer } from '@cesium/engine';
-import { Card, CardContent } from './ui/card';
-import { Switch } from './ui/switch';
-import { Label } from './ui/label';
-import { cn } from '@/lib/utils';
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Viewer, Entity, ImageryLayer } from "resium";
+import {
+  Cartesian3,
+  Color,
+  Math as CesiumMath,
+  UrlTemplateImageryProvider,
+  type Viewer as CesiumViewer,
+} from "cesium";
+import { House, Minus, Plus } from "lucide-react";
+import { cn } from "@/lib/utils";
+import "cesium/Build/Cesium/Widgets/widgets.css";
 
-// Import Cesium styles
-import '@cesium/widgets/Source/widgets.css';
+export type MapLayer = "precipitation_new" | "clouds_new" | "temp_new" | "wind_new";
 
 interface WeatherMap3DProps {
   center: [number, number]; // [longitude, latitude]
   zoom?: number;
+  layer: MapLayer | null;
   className?: string;
-  weatherData?: {
-    temperature?: number;
-    humidity?: number;
-    windSpeed?: number;
-    description?: string;
-    feelsLike?: number;
-  };
 }
 
-interface LayerControl {
-  id: string;
-  label: string;
-  type: string;
-  enabled: boolean;
+const apiKey = import.meta.env.VITE_OPENWEATHER_API_KEY as string;
+
+const baseProvider = new UrlTemplateImageryProvider({
+  url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  maximumLevel: 18,
+  credit: "",
+});
+
+const overlayProviders = new Map<MapLayer, UrlTemplateImageryProvider>();
+function overlayFor(layer: MapLayer) {
+  let provider = overlayProviders.get(layer);
+  if (!provider) {
+    provider = new UrlTemplateImageryProvider({
+      url: `https://tile.openweathermap.org/map/${layer}/{z}/{x}/{y}.png?appid=${apiKey}`,
+      maximumLevel: 18,
+      credit: "",
+    });
+    overlayProviders.set(layer, provider);
+  }
+  return provider;
 }
 
-const WeatherMap3D = ({ center, zoom = 7, className, weatherData }: WeatherMap3DProps) => {
+const controlClass =
+  "inline-flex size-9 items-center justify-center rounded-md border bg-surface text-foreground shadow-overlay transition-colors duration-150 hover:bg-surface-2";
+
+const WeatherMap3D = ({ center, zoom = 7, layer, className }: WeatherMap3DProps) => {
   const viewerRef = useRef<CesiumViewer | null>(null);
-  const [layers, setLayers] = useState<LayerControl[]>([
-    { id: 'temp', label: 'Temperature', type: 'temp', enabled: true },
-    { id: 'precipitation', label: 'Precipitation', type: 'precipitation', enabled: true },
-    { id: 'clouds', label: 'Cloud Coverage', type: 'clouds', enabled: true },
-    { id: 'wind', label: 'Wind Speed', type: 'wind', enabled: true },
-  ]);
+  const creditContainer = useMemo(() => document.createElement("div"), []);
+  const [ready, setReady] = useState(false);
+  const [lon, lat] = center;
+  const height = zoom * 50000;
 
-  const apiKey = import.meta.env.VITE_OPENWEATHER_API_KEY;
+  const flyHome = (duration = 1.2) => {
+    viewerRef.current?.scene.camera.flyTo({
+      destination: Cartesian3.fromDegrees(lon, lat, height),
+      orientation: { heading: 0, pitch: -CesiumMath.PI_OVER_TWO, roll: 0 },
+      duration,
+    });
+  };
 
-  // Configure viewer on mount
   useEffect(() => {
-    if (viewerRef.current) {
-      // Remove sky, atmosphere, and space background
-      const scene = viewerRef.current.scene as Scene;
-      if (scene.sun) scene.sun.show = false;
-      if (scene.moon) scene.moon.show = false;
-      if (scene.skyAtmosphere) scene.skyAtmosphere.show = false;
-      scene.globe.enableLighting = false;
-      scene.fog.enabled = false;
-      scene.backgroundColor = Color.WHITE;
-      scene.globe.baseColor = Color.WHITE;
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    const scene = viewer.scene;
+    if (scene.sun) scene.sun.show = false;
+    if (scene.moon) scene.moon.show = false;
+    if (scene.skyAtmosphere) scene.skyAtmosphere.show = false;
+    if (scene.skyBox) scene.skyBox.show = false;
+    scene.globe.enableLighting = false;
+    scene.fog.enabled = false;
+    scene.backgroundColor = Color.TRANSPARENT;
+    flyHome(ready ? 1.2 : 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lon, lat, height, ready]);
 
-      // Set initial camera position with smooth animation
-      const destination = Cartesian3.fromDegrees(
-        center[0],
-        center[1],
-        zoom * 50000
-      );
-
-      const orientation = {
-        heading: 0.0,
-        pitch: -Math.PI_OVER_TWO,
-        roll: 0.0
-      };
-
-      (viewerRef.current.scene.camera as Camera).flyTo({
-        destination,
-        orientation,
-        duration: 1.5,
-        complete: () => {
-          if (viewerRef.current) {
-            const scene = viewerRef.current.scene as Scene;
-            scene.globe.depthTestAgainstTerrain = false;
-          }
-        }
-      });
-    }
-  }, [center, zoom]);
-
-  const toggleLayer = (layerId: string) => {
-    setLayers(layers.map(layer => 
-      layer.id === layerId ? { ...layer, enabled: !layer.enabled } : layer
-    ));
+  const zoomBy = (factor: number) => {
+    const camera = viewerRef.current?.scene.camera;
+    if (!camera) return;
+    const h = camera.positionCartographic.height;
+    if (factor > 0) camera.zoomIn(h * factor);
+    else camera.zoomOut(h * -factor);
   };
 
   return (
-    <div className={cn('relative h-[500px] w-full rounded-xl overflow-hidden', className)}>
-      {/* Weather Data Panel */}
-      <Card className="absolute top-4 left-4 z-10 bg-white/95 dark:bg-gray-900/95 shadow-lg w-64">
-        <CardContent className="p-4">
-          <h3 className="text-lg font-semibold mb-4 text-gray-900 dark:text-gray-100">Current Weather</h3>
-          <div className="space-y-3">
-            {weatherData?.temperature !== undefined && (
-              <div className="flex items-center justify-between">
-                <span className="text-gray-600 dark:text-gray-300">Temperature</span>
-                <span className="font-medium text-gray-900 dark:text-gray-100">
-                  {weatherData.temperature}°C
-                </span>
-              </div>
-            )}
-            {weatherData?.feelsLike !== undefined && (
-              <div className="flex items-center justify-between">
-                <span className="text-gray-600 dark:text-gray-300">Feels Like</span>
-                <span className="font-medium text-gray-900 dark:text-gray-100">
-                  {weatherData.feelsLike}°C
-                </span>
-              </div>
-            )}
-            {weatherData?.humidity !== undefined && (
-              <div className="flex items-center justify-between">
-                <span className="text-gray-600 dark:text-gray-300">Humidity</span>
-                <span className="font-medium text-gray-900 dark:text-gray-100">
-                  {weatherData.humidity}%
-                </span>
-              </div>
-            )}
-            {weatherData?.windSpeed !== undefined && (
-              <div className="flex items-center justify-between">
-                <span className="text-gray-600 dark:text-gray-300">Wind Speed</span>
-                <span className="font-medium text-gray-900 dark:text-gray-100">
-                  {weatherData.windSpeed} m/s
-                </span>
-              </div>
-            )}
-            {weatherData?.description && (
-              <div className="flex items-center justify-between">
-                <span className="text-gray-600 dark:text-gray-300">Condition</span>
-                <span className="font-medium text-gray-900 dark:text-gray-100">
-                  {weatherData.description}
-                </span>
-              </div>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      <div className="absolute inset-0 z-0">
-        <Viewer
-          ref={(ref) => {
-            if (ref?.cesiumElement) {
-              viewerRef.current = ref.cesiumElement;
-            }
+    <div className={cn("relative h-full w-full overflow-hidden bg-muted", className)}>
+      <Viewer
+        ref={(ref) => {
+          if (ref?.cesiumElement && viewerRef.current !== ref.cesiumElement) {
+            viewerRef.current = ref.cesiumElement;
+            setReady(true);
+          }
+        }}
+        full
+        scene3DOnly
+        baseLayer={false}
+        baseLayerPicker={false}
+        navigationHelpButton={false}
+        homeButton={false}
+        animation={false}
+        timeline={false}
+        fullscreenButton={false}
+        geocoder={false}
+        sceneModePicker={false}
+        selectionIndicator={false}
+        infoBox={false}
+        creditContainer={creditContainer}
+      >
+        <ImageryLayer imageryProvider={baseProvider} />
+        {layer && <ImageryLayer key={layer} imageryProvider={overlayFor(layer)} alpha={0.75} />}
+        <Entity
+          position={Cartesian3.fromDegrees(lon, lat)}
+          point={{
+            pixelSize: 12,
+            color: Color.fromCssColorString("#d9612d"),
+            outlineColor: Color.WHITE,
+            outlineWidth: 3,
           }}
-          full
-          scene3DOnly={true}
-          baseLayerPicker={false}
-          navigationHelpButton={false}
-          homeButton={false}
-          animation={false}
-          timeline={false}
-          fullscreenButton={false}
-          geocoder={false}
-          sceneModePicker={false}
-          selectionIndicator={false}
-          infoBox={false}
-          creditContainer={document.createElement('div')}
-        >
-          {/* Base map layer */}
-          <ImageryLayer
-            imageryProvider={new UrlTemplateImageryProvider({
-              url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              minimumLevel: 0,
-              maximumLevel: 18,
-              credit: ''
-            })}
-          />
+        />
+      </Viewer>
 
-          {/* Center point marker */}
-          <Entity
-            position={Cartesian3.fromDegrees(center[0], center[1])}
-            point={{ pixelSize: 10, color: Color.BLUE }}
-          />
-          
-          {/* Weather layers */}
-          {layers.filter(layer => layer.enabled).map(layer => (
-            <ImageryLayer
-              key={layer.id}
-              imageryProvider={new UrlTemplateImageryProvider({
-                url: `https://tile.openweathermap.org/map/${layer.type}/{z}/{x}/{y}.png?appid=${apiKey}`,
-                minimumLevel: 0,
-                maximumLevel: 18,
-                credit: ''
-              })}
-              alpha={0.6}
-            />
-          ))}
-        </Viewer>
-      </div>
-
-      {/* Navigation Controls */}
-      <div className="absolute bottom-8 right-8 z-10 flex flex-col gap-2">
-        <button
-          onClick={() => {
-            if (viewerRef.current) {
-              const camera = viewerRef.current.scene.camera as Camera;
-              const currentHeight = camera.positionCartographic.height;
-              camera.zoomIn(currentHeight * 0.5);
-            }
-          }}
-          className="bg-white hover:bg-gray-100 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 p-3 rounded-full shadow-lg transition-colors"
-          aria-label="Zoom In"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="12" y1="5" x2="12" y2="19"></line>
-            <line x1="5" y1="12" x2="19" y2="12"></line>
-          </svg>
+      <div className="absolute right-3 bottom-6 z-10 flex flex-col gap-1.5">
+        <button type="button" onClick={() => zoomBy(0.5)} className={controlClass} aria-label="Zoom in">
+          <Plus className="size-4" />
         </button>
-        <button
-          onClick={() => {
-            if (viewerRef.current) {
-              const camera = viewerRef.current.scene.camera as Camera;
-              const currentHeight = camera.positionCartographic.height;
-              camera.zoomOut(currentHeight * 0.5);
-            }
-          }}
-          className="bg-white hover:bg-gray-100 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 p-3 rounded-full shadow-lg transition-colors"
-          aria-label="Zoom Out"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="5" y1="12" x2="19" y2="12"></line>
-          </svg>
+        <button type="button" onClick={() => zoomBy(-1)} className={controlClass} aria-label="Zoom out">
+          <Minus className="size-4" />
         </button>
-        <button
-          onClick={() => {
-            if (viewerRef.current) {
-              const camera = viewerRef.current.scene.camera as Camera;
-              camera.flyTo({
-                destination: Cartesian3.fromDegrees(
-                  center[0],
-                  center[1],
-                  zoom * 50000
-                ),
-                orientation: {
-                  heading: 0.0,
-                  pitch: -Math.PI_OVER_TWO,
-                  roll: 0.0
-                },
-                duration: 1.5
-              });
-            }
-          }}
-          className="bg-white hover:bg-gray-100 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 p-3 rounded-full shadow-lg transition-colors"
-          aria-label="Reset View"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-          </svg>
+        <button type="button" onClick={() => flyHome()} className={controlClass} aria-label="Re-center map">
+          <House className="size-4" />
         </button>
       </div>
 
-      {/* Layer controls */}
-      <Card className="absolute top-4 right-4 z-10 bg-white/95 dark:bg-gray-900/95 shadow-lg">
-        <CardContent className="p-4">
-          <h3 className="text-lg font-semibold mb-4 text-gray-900 dark:text-gray-100">Map Layers</h3>
-          <div className="space-y-4">
-            {layers.map(layer => (
-              <div key={layer.id} className="flex items-center justify-between gap-4">
-                <Label 
-                  htmlFor={layer.id} 
-                  className="text-sm font-medium text-gray-800 dark:text-gray-200 whitespace-nowrap"
-                >
-                  {layer.label}
-                </Label>
-                <Switch
-                  id={layer.id}
-                  checked={layer.enabled}
-                  onCheckedChange={() => toggleLayer(layer.id)}
-                  className="data-[state=checked]:bg-blue-600 dark:data-[state=checked]:bg-blue-400"
-                />
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+      <p className="absolute bottom-1 left-2 z-10 text-[10px] text-black/60 [text-shadow:0_0_2px_white]">
+        © OpenStreetMap contributors · OpenWeather
+      </p>
     </div>
   );
 };

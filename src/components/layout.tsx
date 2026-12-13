@@ -1,22 +1,36 @@
 import type { PropsWithChildren } from "react";
-import Header from "@/components/header.tsx";
-import { motion } from "framer-motion";
+import Header from "@/components/header";
 
 const Layout = ({ children }: PropsWithChildren) => {
   return (
-    <div className="bg-background min-h-screen flex flex-col text-foreground font-sans antialiased">
+    <div className="flex min-h-dvh flex-col">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground"
+      >
+        Skip to content
+      </a>
       <Header />
-      <motion.main 
-        initial={{ opacity: 0, y: 15 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, ease: "easeOut" }}
-        className="flex-grow container mx-auto px-4 py-8 max-w-7xl"
+      <main
+        id="main"
+        className="mx-auto w-full max-w-6xl grow px-4 pt-6 pb-16 sm:px-6 sm:pt-10"
       >
         {children}
-      </motion.main>
-      <footer className="border-t bg-card py-6 mt-auto border-border">
-        <div className="container mx-auto px-4 text-center text-xs sm:text-sm text-muted-foreground font-medium">
-          <p>Made with ❤️ by Rizon Kumar Rahi</p>
+      </main>
+      <footer className="border-t">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-muted-foreground sm:flex-row sm:px-6">
+          <p>Built by Rizon Kumar Rahi</p>
+          <p>
+            Weather data by{" "}
+            <a
+              href="https://openweathermap.org/"
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium underline-offset-4 hover:text-foreground hover:underline"
+            >
+              OpenWeather
+            </a>
+          </p>
         </div>
       </footer>
     </div>

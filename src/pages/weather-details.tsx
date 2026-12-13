@@ -1,198 +1,175 @@
 import {
-  Sunrise,
-  Sunset,
-  Gauge,
-  Wind,
+  Cloud,
   Droplets,
   Eye,
-  Cloud,
-  CloudRain,
+  Gauge,
+  Navigation,
+  Sunrise,
+  Sunset,
+  Thermometer,
 } from "lucide-react";
-import { format } from "date-fns";
-import { WeatherData } from "@/api/type";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { LucideIcon } from "lucide-react";
+import type { WeatherData } from "@/api/type";
+import { Panel } from "@/components/panel";
 import { cn } from "@/lib/utils";
-import { motion } from "framer-motion";
+import { useUnits } from "@/context/units-provider";
+import { useNow } from "@/hooks/use-now";
+import {
+  daylightProgress,
+  durationLabel,
+  formatLocal,
+  windDirection,
+} from "@/lib/weather";
 
 interface WeatherDetailsProps {
   data: WeatherData;
+  className?: string;
 }
 
-const WeatherDetails = ({ data }: WeatherDetailsProps) => {
-  const { wind, main, sys, visibility, clouds } = data;
+/** Magnus approximation, good to ±0.4 °C for normal weather. */
+const dewPoint = (t: number, rh: number) => {
+  const a = 17.62;
+  const b = 243.12;
+  const g = Math.log(Math.max(rh, 1) / 100) + (a * t) / (b + t);
+  return (b * g) / (a - g);
+};
 
-  const formatTime = (timestamp: number) => {
-    return format(new Date(timestamp * 1000), "h:mm a");
-  };
+const visibilityText = (m?: number) => {
+  if (m === undefined) return "No data";
+  if (m >= 10000) return "Perfectly clear";
+  if (m >= 5000) return "Clear";
+  if (m >= 2000) return "Light haze";
+  if (m >= 1000) return "Hazy";
+  return "Foggy";
+};
 
-  const getWindDirection = (degree: number) => {
-    const directions = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-    const index =
-      Math.round(((degree %= 360) < 0 ? degree + 360 : degree) / 45) % 8;
-    return directions[index];
-  };
+const cloudText = (c?: number) => {
+  if (c === undefined) return "No data";
+  if (c <= 10) return "Clear skies";
+  if (c <= 30) return "Mostly clear";
+  if (c <= 60) return "Partly cloudy";
+  if (c <= 90) return "Mostly cloudy";
+  return "Overcast";
+};
 
-  const getVisibilityDesc = (vis?: number) => {
-    if (vis === undefined) return "N/A";
-    if (vis >= 10000) return "Perfect clarity";
-    if (vis >= 7000) return "Clear view";
-    if (vis >= 4000) return "Light haze";
-    if (vis >= 1000) return "Moderate fog";
-    return "Heavy mist/fog";
-  };
+const humidityText = (h: number) =>
+  h < 30 ? "Dry" : h < 60 ? "Comfortable" : h < 80 ? "Humid" : "Very humid";
 
-  const getCloudCoverDesc = (cloudsAll?: number) => {
-    if (cloudsAll === undefined) return "N/A";
-    if (cloudsAll === 0) return "Clear skies";
-    if (cloudsAll <= 20) return "Fair skies";
-    if (cloudsAll <= 50) return "Partly cloudy";
-    if (cloudsAll <= 85) return "Mostly cloudy";
-    return "Overcast";
-  };
+const pressureText = (p: number) =>
+  p < 1000 ? "Low — unsettled" : p > 1022 ? "High — settled" : "Normal";
 
-  const windDirection = getWindDirection(wind.deg);
-  const windGusts = wind.gust ? ` (Gusts ${wind.gust} m/s)` : "";
-  const windDescription = `${windDirection}${windGusts}`;
+const WeatherDetails = ({ data, className }: WeatherDetailsProps) => {
+  const { speed, distance, tempWithUnit } = useUnits();
+  const { wind, main, sys, visibility, clouds, timezone } = data;
 
-  let pressureDescription = "Atmospheric";
-  if (main.sea_level && main.grnd_level) {
-    pressureDescription = `Sea: ${main.sea_level} hPa | Ground: ${main.grnd_level} hPa`;
-  } else if (main.sea_level) {
-    pressureDescription = `Sea level: ${main.sea_level} hPa`;
-  } else if (main.grnd_level) {
-    pressureDescription = `Ground level: ${main.grnd_level} hPa`;
-  }
+  const now = useNow(60_000) / 1000;
+  const progress = daylightProgress(now, sys.sunrise, sys.sunset);
+  const isDay = now >= sys.sunrise && now <= sys.sunset;
 
-  const details = [
+  const tiles: {
+    title: string;
+    value: string;
+    hint: string;
+    icon: LucideIcon;
+    iconStyle?: React.CSSProperties;
+  }[] = [
     {
-      title: "Sunrise",
-      value: formatTime(sys.sunrise),
-      icon: Sunrise,
-      color: "bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-200/20",
-      ringColor: "ring-orange-500/20",
-      description: "Dawn breaks",
-    },
-    {
-      title: "Sunset",
-      value: formatTime(sys.sunset),
-      icon: Sunset,
-      color: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-200/20",
-      ringColor: "ring-blue-500/20",
-      description: "Dusk falls",
-    },
-    {
-      title: "Wind Speed",
-      value: `${wind.speed} m/s`,
-      icon: Wind,
-      color: "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-200/20",
-      ringColor: "ring-cyan-500/20",
-      description: windDescription,
-    },
-    {
-      title: "Air Pressure",
-      value: `${main.pressure} hPa`,
-      icon: Gauge,
-      color: "bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-200/20",
-      ringColor: "ring-purple-500/20",
-      description: pressureDescription,
+      title: "Wind",
+      value: speed(wind.speed),
+      hint: `From ${windDirection(wind.deg)}${wind.gust ? ` · gusts ${speed(wind.gust)}` : ""}`,
+      icon: Navigation,
+      iconStyle: { transform: `rotate(${wind.deg + 180}deg)` },
     },
     {
       title: "Humidity",
       value: `${main.humidity}%`,
+      hint: humidityText(main.humidity),
       icon: Droplets,
-      color: "bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-200/20",
-      ringColor: "ring-sky-500/20",
-      description: "Moisture level",
+    },
+    {
+      title: "Dew point",
+      value: tempWithUnit(dewPoint(main.temp, main.humidity)),
+      hint: "Air saturation temperature",
+      icon: Thermometer,
+    },
+    {
+      title: "Pressure",
+      value: `${main.pressure} hPa`,
+      hint: pressureText(main.pressure),
+      icon: Gauge,
     },
     {
       title: "Visibility",
-      value: visibility !== undefined ? `${(visibility / 1000).toFixed(1)} km` : "N/A",
+      value: visibility !== undefined ? distance(visibility) : "—",
+      hint: visibilityText(visibility),
       icon: Eye,
-      color: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-200/20",
-      ringColor: "ring-emerald-500/20",
-      description: getVisibilityDesc(visibility),
     },
     {
-      title: "Cloud Cover",
-      value: clouds ? `${clouds.all}%` : "N/A",
+      title: "Cloud cover",
+      value: clouds ? `${clouds.all}%` : "—",
+      hint: cloudText(clouds?.all),
       icon: Cloud,
-      color: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-200/20",
-      ringColor: "ring-indigo-500/20",
-      description: getCloudCoverDesc(clouds?.all),
     },
   ];
 
   return (
-    <Card className="bg-card border-border shadow-sm">
-      <CardHeader className="p-3 sm:p-4 md:p-6">
-        <CardTitle className="text-base sm:text-lg font-bold flex items-center gap-2">
-          <CloudRain className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
-          Weather Conditions
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="p-3 sm:p-4 md:p-6">
-        <motion.div 
-          variants={{
-            hidden: {},
-            show: {
-              transition: {
-                staggerChildren: 0.03
-              }
-            }
-          }}
-          initial="hidden"
-          animate="show"
-          className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3 md:gap-4"
+    <Panel className={className} title="Conditions" meta="Right now">
+      {/* Daylight */}
+      <div>
+        <div className="tabular flex items-end justify-between text-sm">
+          <div>
+            <p className="label flex items-center gap-1.5">
+              <Sunrise className="size-3.5" aria-hidden /> Sunrise
+            </p>
+            <p className="mt-0.5 text-lg font-medium">{formatLocal(sys.sunrise, timezone, "h:mm a")}</p>
+          </div>
+          <p className="pb-1 text-xs text-muted-foreground">
+            {durationLabel(sys.sunset - sys.sunrise)} of daylight
+          </p>
+          <div className="text-right">
+            <p className="label flex items-center justify-end gap-1.5">
+              Sunset <Sunset className="size-3.5" aria-hidden />
+            </p>
+            <p className="mt-0.5 text-lg font-medium">{formatLocal(sys.sunset, timezone, "h:mm a")}</p>
+          </div>
+        </div>
+        <div
+          className="relative mt-3 h-1 rounded-full bg-surface-2"
+          role="progressbar"
+          aria-label="Daylight elapsed"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(progress * 100)}
         >
-          {details.map((detail, index) => (
-            <motion.div
-              key={detail.title}
-              variants={{
-                hidden: { opacity: 0, y: 10 },
-                show: { opacity: 1, y: 0 }
-              }}
-              whileHover="hover"
-              className={cn(
-                "group flex gap-3 rounded-xl p-3 sm:p-4",
-                "bg-muted/20 border border-border/80",
-                "transition-all duration-300",
-                "hover:bg-muted/50 hover:border-primary/20 cursor-default",
-                // Ensure last item spans full width on mobile if odd number of items
-                index === details.length - 1 &&
-                  details.length % 2 !== 0 &&
-                  "xs:col-span-2 lg:col-span-1"
-              )}
-            >
-              <motion.div
-                variants={{
-                  hover: { scale: 1.12, rotate: [0, -10, 10, 0], transition: { duration: 0.45, ease: "easeInOut" } }
-                }}
-                className={cn(
-                  "shrink-0",
-                  "p-2 sm:p-2.5 rounded-xl",
-                  "border border-border/10",
-                  detail.color,
-                  "transition-all duration-300"
-                )}
-              >
-                <detail.icon className="h-4 w-4 sm:h-5 sm:w-5" />
-              </motion.div>
-              <div className="flex flex-col justify-center min-w-0">
-                <p className="text-[10px] sm:text-xs text-muted-foreground font-bold tracking-wider uppercase truncate">
-                  {detail.title}
-                </p>
-                <p className="text-base sm:text-lg font-black tracking-tight text-foreground truncate mt-0.5">
-                  {detail.value}
-                </p>
-                <p className="text-[10px] sm:text-xs text-muted-foreground/80 mt-0.5 font-medium truncate">
-                  {detail.description}
-                </p>
-              </div>
-            </motion.div>
-          ))}
-        </motion.div>
-      </CardContent>
-    </Card>
+          <div
+            className="absolute inset-y-0 left-0 rounded-full bg-ember/70"
+            style={{ width: `${progress * 100}%` }}
+          />
+          {isDay && (
+            <span
+              className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface bg-ember"
+              style={{ left: `${progress * 100}%` }}
+            />
+          )}
+        </div>
+      </div>
+
+      <dl className="tabular mt-5 grid grid-cols-2 border-t">
+        {tiles.map((tile, i) => (
+          <div
+            key={tile.title}
+            className={cn("border-b py-3.5", i % 2 === 1 ? "border-l pl-4" : "pr-4", i >= tiles.length - 2 && "border-b-0 pb-0")}
+          >
+            <dt className="label flex items-center gap-1.5">
+              <tile.icon className="size-3.5" style={tile.iconStyle} aria-hidden />
+              {tile.title}
+            </dt>
+            <dd className="mt-1 text-lg font-medium">{tile.value}</dd>
+            <dd className="text-xs text-muted-foreground">{tile.hint}</dd>
+          </div>
+        ))}
+      </dl>
+    </Panel>
   );
 };
 
